@@ -52,6 +52,13 @@
   #status.error { color: #ff9c8a; }
   .steps { margin: 30px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; color: var(--muted); font-size: 14px; line-height: 1.5; }
   .steps b { color: var(--ink); font-weight: 600; }
+  #manifestBox { margin-top: 18px; padding: 18px; border-radius: 14px; border: 1px solid var(--accent); line-height: 1.5; font-size: 15px; }
+  #manifestBox p { margin: 0 0 12px; }
+  #manifestBox ul { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 10px; }
+  #manifestBox li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  #manifestBox li small { color: var(--muted); font-size: 12px; }
+  #manifestBox a.btn { text-decoration: none; padding: 10px 16px; font-size: 15px; }
+  #manifestBox .warn { color: var(--accent-2); font-size: 13px; margin: 0; }
   .privacy { margin-top: 26px; padding: 14px 16px; border-radius: 12px; background: rgba(244, 236, 223, .05); font-size: 13px; color: var(--muted); line-height: 1.5; }
 
   /* ---------- Historias ---------- */
@@ -115,16 +122,17 @@
     <p class="lead">Tu resumen anual estilo “Wrapped”, calculado aquí mismo a partir de la exportación oficial de tus datos. Todo ocurre en tu navegador: nada se sube a ningún servidor.</p>
 
     <div id="drop">
-      <p>Arrastra aquí el <b>.zip</b> de tu exportación<br>(o el archivo <b>conversations.json</b>)</p>
+      <p>Arrastra aquí <b>conversations-000.zip</b><br>(puedes soltar también projects-000.zip y light_metadata-000.zip, todos juntos)</p>
       <label class="btn" for="file">Elegir archivo</label>
-      <input class="sr" id="file" type="file" accept=".zip,.json,application/zip,application/json" multiple>
+      <input class="sr" id="file" type="file" accept=".zip,.json,.jsonl,application/zip,application/json" multiple>
       <div id="status" role="status" aria-live="polite"></div>
     </div>
+    <div id="manifestBox" hidden></div>
 
     <ol class="steps">
       <li><b>1.</b> En claude.ai ve a <b>Settings → Privacy → Export data</b>.</li>
-      <li><b>2.</b> Te llega un correo con el enlace de descarga del .zip (puede tardar un rato).</li>
-      <li><b>3.</b> Abre este archivo HTML en tu navegador y suelta el .zip aquí.</li>
+      <li><b>2.</b> Del correo se baja un archivo <b>manifest-….json</b>: es solo el índice. Suéltalo aquí y te muestro los botones para bajar tus datos.</li>
+      <li><b>3.</b> Baja <b>conversations-000.zip</b> (y si quieres projects y light_metadata) y suéltalos aquí.</li>
     </ol>
 
     <div class="privacy">
@@ -195,30 +203,76 @@
     return new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
   }
 
+  /* Clasifica cualquier JSON encontrado, venga en el formato que venga. */
+  function absorb(out, name, data) {
+    const n = name.toLowerCase();
+    const isConv = (o) => o && typeof o === 'object' && Array.isArray(o.chat_messages);
+    if (data && data.data_files && Array.isArray(data.data_files)) { out.manifest = data; return; }
+    if (Array.isArray(data)) {
+      if (data.some(isConv)) { out.conversations.push(...data.filter(isConv)); return; }
+      if (/project/.test(n)) { out.projects.push(...data); return; }
+      if (/user|account|metadata/.test(n) && data[0] && (data[0].full_name || data[0].email_address)) { out.users = data; return; }
+      return;
+    }
+    if (data && typeof data === 'object') {
+      if (isConv(data)) { out.conversations.push(data); return; }
+      if (Array.isArray(data.conversations)) { out.conversations.push(...data.conversations.filter(isConv)); }
+      if (Array.isArray(data.projects)) out.projects.push(...data.projects);
+      if (/project/.test(n) && (data.uuid || data.name) && !data.conversations) { out.projects.push(data); return; }
+      if (data.full_name || data.email_address) out.users = data;
+      if (data.user && (data.user.full_name || data.user.name)) out.users = data.user;
+    }
+  }
+  function parseJsonOrLines(name, text) {
+    if (/\.jsonl$/i.test(name)) return text.split('\n').filter(l => l.trim()).map(l => JSON.parse(l));
+    return JSON.parse(text);
+  }
+
   async function loadFiles(files) {
-    const out = { conversations: null, users: null, projects: null };
-    const base = (n) => n.split('/').pop().toLowerCase();
+    const out = { conversations: [], users: null, projects: [], manifest: null };
+    let jsonSeen = 0;
     for (const f of files) {
       if (/\.zip$/i.test(f.name) || f.type.includes('zip')) {
         let entries;
         try { entries = await readZipEntries(f); }
         catch (e) {
-          if (e.message === 'ZIP64') throw new Error('El .zip es muy grande para leerlo directo. Descomprímelo y sube el archivo conversations.json.');
-          throw e;
+          if (e.message === 'ZIP64') throw new Error(`${f.name} es muy grande para leerlo directo. Descomprímelo y suelta aquí los .json que trae.`);
+          throw new Error(`${f.name}: ${e.message}`);
         }
-        for (const key of Object.keys(out)) {
-          const ent = entries.find(e => base(e.name) === key + '.json');
-          if (ent) { status(`Leyendo ${key}.json…`); out[key] = JSON.parse(await readZipText(f, ent)); }
+        const jsons = entries.filter(e => /\.jsonl?$/i.test(e.name) && !/(^|\/)__MACOSX\//.test(e.name));
+        let k = 0;
+        for (const ent of jsons) {
+          k++;
+          status(`Leyendo ${f.name} (${k}/${jsons.length})…`);
+          try { absorb(out, ent.name, parseJsonOrLines(ent.name, await readZipText(f, ent))); jsonSeen++; }
+          catch (e) { console.warn('No se pudo leer', ent.name, e); }
         }
-      } else if (/\.json$/i.test(f.name)) {
-        const key = base(f.name).replace('.json', '');
-        const data = JSON.parse(await f.text());
-        if (key in out) out[key] = data;
-        else if (Array.isArray(data) && data[0] && 'chat_messages' in data[0]) out.conversations = data;
+      } else if (/\.jsonl?$/i.test(f.name)) {
+        absorb(out, f.name, parseJsonOrLines(f.name, await f.text()));
+        jsonSeen++;
       }
     }
-    if (!out.conversations) throw new Error('No encontré conversations.json en lo que subiste.');
+    // Quitar duplicados si se soltó el mismo archivo dos veces
+    const seen = new Set();
+    out.conversations = out.conversations.filter(c => { const id = c.uuid || JSON.stringify([c.name, c.created_at]); if (seen.has(id)) return false; seen.add(id); return true; });
+    if (!out.conversations.length) {
+      if (out.manifest) { const err = new Error('MANIFEST'); err.manifest = out.manifest; throw err; }
+      throw new Error(jsonSeen ? 'Leí tus archivos, pero ninguno trae conversaciones. Asegúrate de soltar conversations-000.zip.' : 'No encontré archivos .json dentro de lo que soltaste.');
+    }
     return out;
+  }
+
+  /* Si sueltan el manifest (el índice), mostrar los enlaces de descarga. */
+  function showManifest(m) {
+    const order = ['conversations', 'projects', 'light_metadata'];
+    const files = m.data_files.filter(d => order.includes(d.category) && /^https:\/\/claude\.ai\//.test(d.export_url))
+      .sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category));
+    const label = { conversations: 'Tus conversaciones (el importante)', projects: 'Tus proyectos (opcional)', light_metadata: 'Tu perfil (opcional, para saludarte por tu nombre)' };
+    const box = $('#manifestBox');
+    box.innerHTML = `<p><b>Ese archivo es solo el índice de tu exportación.</b> Tus datos vienen en archivos aparte. Bájalos con estos botones (en este mismo navegador, con tu sesión de Claude iniciada) y luego suéltalos aquí todos juntos:</p>
+      <ul>${files.map(d => `<li><a class="btn ghost" href="${esc(d.export_url)}" target="_blank" rel="noopener noreferrer">${esc(label[d.category] || d.category)}</a><small>${esc(d.filename)}</small></li>`).join('')}</ul>
+      <p class="warn">Cada enlace puede funcionar una sola vez: deja que la descarga termine completa. No compartas estos enlaces con nadie.</p>`;
+    box.hidden = false;
   }
 
   /* ================= Análisis ================= */
@@ -307,7 +361,7 @@
     s.topWeekday = s.weekdays.indexOf(Math.max(...s.weekdays));
     s.topTopics = [...s.topics.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
     s.topTools = [...s.tools.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-    s.projects = Array.isArray(data.projects) ? data.projects.length : null;
+    s.projects = data.projects && data.projects.length ? data.projects.length : null;
     const u = Array.isArray(data.users) ? data.users[0] : data.users;
     s.firstName = u && (u.full_name || u.name) ? String(u.full_name || u.name).split(' ')[0] : '';
     s.archetype = archetype(s);
@@ -484,6 +538,7 @@
     if (!files || !files.length) return;
     try {
       status('Leyendo tu exportación…');
+      $('#manifestBox').hidden = true;
       const data = await loadFiles([...files]);
       const years = availableYears(data.conversations);
       if (!years.length) throw new Error('No encontré mensajes con fecha en tu exportación.');
@@ -492,6 +547,7 @@
       status('');
     } catch (e) {
       console.error(e);
+      if (e.message === 'MANIFEST') { status(''); return showManifest(e.manifest); }
       status(e instanceof SyntaxError ? 'El archivo JSON no se pudo leer (¿está completo?).' : e.message, true);
     }
   }
