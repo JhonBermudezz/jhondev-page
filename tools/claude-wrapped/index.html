@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Privacidad: esta política bloquea CUALQUIER conexión de red desde la página.
+  Los datos se leen y procesan solo en tu navegador; no hay fetch, no hay servidor,
+  no hay fuentes ni scripts externos.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Mi año con Claude</title>
+<style>
+  :root {
+    --bg: #1c1714;
+    --ink: #f4ecdf;
+    --muted: #b8a999;
+    --accent: #e0825a;
+    --accent-2: #f2b880;
+    --line: rgba(244, 236, 223, .14);
+    --ease: cubic-bezier(.2, .8, .2, 1);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+  body { overflow: hidden; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  /* ---------- Pantalla de carga ---------- */
+  #intro { min-height: 100%; display: grid; place-items: center; padding: 24px; overflow-y: auto; height: 100%; }
+  .intro-card { width: min(640px, 100%); }
+  .eyebrow { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-2); margin: 0 0 14px; }
+  h1 { font-size: clamp(40px, 8vw, 72px); line-height: .95; letter-spacing: -.03em; margin: 0 0 18px; }
+  .lead { color: var(--muted); font-size: 17px; line-height: 1.55; margin: 0 0 28px; }
+  #drop {
+    border: 1.5px dashed var(--line); border-radius: 18px; padding: 34px 24px; text-align: center;
+    transition: border-color .2s var(--ease), background .2s var(--ease);
+  }
+  #drop.over { border-color: var(--accent); background: rgba(224, 130, 90, .08); }
+  #drop p { margin: 0 0 16px; color: var(--muted); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px;
+    background: var(--accent); color: #1c1714; font-weight: 650; padding: 13px 22px; font-size: 16px;
+    transition: transform .15s var(--ease), background .2s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  #status { min-height: 22px; margin-top: 16px; font-size: 14px; color: var(--accent-2); }
+  #status.error { color: #ff9c8a; }
+  .steps { margin: 30px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .steps b { color: var(--ink); font-weight: 600; }
+  .privacy { margin-top: 26px; padding: 14px 16px; border-radius: 12px; background: rgba(244, 236, 223, .05); font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+  /* ---------- Historias ---------- */
+  #stories { position: fixed; inset: 0; display: none; }
+  #stories.on { display: block; }
+  .progress { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 4px; z-index: 5; }
+  .progress span { flex: 1; height: 3px; border-radius: 3px; background: rgba(255,255,255,.22); overflow: hidden; }
+  .progress span i { display: block; height: 100%; width: 0; background: #fff; }
+  .progress span.done i { width: 100%; }
+  .progress span.now i { width: 100%; transition: width .35s var(--ease); }
+  .top-actions { position: absolute; top: 24px; right: 12px; z-index: 6; display: flex; gap: 8px; }
+  .top-actions button { background: rgba(0,0,0,.25); border: 0; border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+  .slide {
+    position: absolute; inset: 0; padding: 72px clamp(22px, 6vw, 72px) 56px; display: flex; flex-direction: column; justify-content: center;
+    opacity: 0; visibility: hidden; transform: translateY(14px); transition: opacity .45s var(--ease), transform .45s var(--ease), visibility 0s .45s;
+  }
+  .slide.active { opacity: 1; visibility: visible; transform: none; transition: opacity .45s var(--ease), transform .45s var(--ease); }
+  .slide .inner { width: min(760px, 100%); margin: 0 auto; }
+  .kicker { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; margin: 0 0 18px; }
+  .big { font-size: clamp(64px, 16vw, 150px); font-weight: 800; letter-spacing: -.045em; line-height: .9; margin: 0; font-variant-numeric: tabular-nums; }
+  .title { font-size: clamp(32px, 6.4vw, 60px); font-weight: 750; letter-spacing: -.03em; line-height: 1; margin: 0 0 14px; }
+  .sub { font-size: clamp(17px, 2.4vw, 22px); line-height: 1.4; opacity: .88; margin: 18px 0 0; max-width: 34ch; }
+  .note { font-size: 14px; opacity: .7; margin-top: 22px; }
+  .tap { position: absolute; top: 0; bottom: 0; width: 34%; z-index: 4; background: transparent; border: 0; }
+  .tap.prev { left: 0; } .tap.next { right: 0; width: 66%; }
+  .slide .actions, .slide a, .slide button { position: relative; z-index: 7; }
+
+  .bars { display: flex; align-items: flex-end; gap: 6px; height: 190px; margin-top: 30px; }
+  .bars div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+  .bars b { width: 100%; border-radius: 6px 6px 2px 2px; background: rgba(255,255,255,.35); min-height: 2px; }
+  .bars b.peak { background: #fff; }
+  .bars small { font-size: 11px; opacity: .75; }
+  .bars.hours { gap: 3px; } .bars.hours small { font-size: 9px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+  .chips span { border-radius: 999px; padding: 8px 16px; background: rgba(0,0,0,.18); font-weight: 600; }
+  .list { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 12px; }
+  .list li { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,.2); font-size: clamp(17px, 2.4vw, 21px); }
+  .list li span:last-child { font-variant-numeric: tabular-nums; font-weight: 700; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 28px; margin-top: 26px; }
+  .grid2 .n { font-size: clamp(34px, 6vw, 54px); font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .grid2 .l { opacity: .8; font-size: 15px; margin-top: 2px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+  .actions .btn { background: #fff; color: #1c1714; }
+  .actions .btn.ghost { background: transparent; color: inherit; border-color: currentColor; }
+  .year-pick { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
+  .year-pick button { border: 1px solid rgba(255,255,255,.4); background: transparent; border-radius: 999px; padding: 6px 14px; }
+  .year-pick button[aria-pressed="true"] { background: #fff; color: #1c1714; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .slide, .slide.active { transition: opacity .2s linear; transform: none; }
+    .progress span.now i { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<main id="intro">
+  <div class="intro-card">
+    <p class="eyebrow">Privado · 100 % en tu navegador</p>
+    <h1>Mi año con Claude</h1>
+    <p class="lead">Tu resumen anual estilo “Wrapped”, calculado aquí mismo a partir de la exportación oficial de tus datos. Nada se sube a ningún servidor.</p>
+
+    <div id="drop">
+      <p>Arrastra aquí el <b>.zip</b> de tu exportación<br>(o el archivo <b>conversations.json</b>)</p>
+      <label class="btn" for="file">Elegir archivo</label>
+      <input class="sr" id="file" type="file" accept=".zip,.json,application/zip,application/json" multiple>
+      <div id="status" role="status" aria-live="polite"></div>
+    </div>
+
+    <ol class="steps">
+      <li><b>1.</b> En claude.ai ve a <b>Settings → Privacy → Export data</b>.</li>
+      <li><b>2.</b> Te llega un correo con el enlace de descarga del .zip (puede tardar un rato).</li>
+      <li><b>3.</b> Abre este archivo HTML en tu navegador y suelta el .zip aquí.</li>
+    </ol>
+
+    <div class="privacy">
+      Esta página tiene una política de seguridad (CSP) que <b>bloquea toda conexión de red</b>: no puede enviar tus datos a ningún lado aunque quisiera. Puedes incluso desconectarte de internet antes de usarla.
+    </div>
+  </div>
+</main>
+
+<section id="stories" aria-label="Tu resumen">
+  <div class="progress" id="progress"></div>
+  <div class="top-actions"><button id="closeBtn" type="button">✕ Salir</button></div>
+  <button class="tap prev" type="button" aria-label="Anterior"></button>
+  <button class="tap next" type="button" aria-label="Siguiente"></button>
+  <div id="slides"></div>
+</section>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ================= Utilidades ================= */
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n) => Math.round(n).toLocaleString('es-CO');
+  const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const longDate = (d) => `${d.getDate()} de ${MONTHS_LONG[d.getMonth()]}`;
+  const status = (msg, isErr) => { const el = $('#status'); el.textContent = msg; el.classList.toggle('error', !!isErr); };
+
+  /* ================= Lector ZIP mínimo (sin librerías) ================= */
+  async function readZipEntries(file) {
+    const tailLen = Math.min(file.size, 65557);
+    const tail = new DataView(await file.slice(file.size - tailLen).arrayBuffer());
+    let eocd = -1;
+    for (let i = tailLen - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('No parece un archivo .zip válido.');
+    const cdSize = tail.getUint32(eocd + 12, true);
+    const cdOffset = tail.getUint32(eocd + 16, true);
+    if (cdOffset === 0xFFFFFFFF || cdSize === 0xFFFFFFFF) throw new Error('ZIP64');
+    const cd = new DataView(await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
+    const entries = [];
+    let p = 0;
+    const dec = new TextDecoder();
+    while (p + 46 <= cd.byteLength && cd.getUint32(p, true) === 0x02014b50) {
+      const method = cd.getUint16(p + 10, true);
+      const compSize = cd.getUint32(p + 20, true);
+      const nameLen = cd.getUint16(p + 28, true);
+      const extraLen = cd.getUint16(p + 30, true);
+      const commentLen = cd.getUint16(p + 32, true);
+      const localOffset = cd.getUint32(p + 42, true);
+      const name = dec.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nameLen));
+      entries.push({ name, method, compSize, localOffset });
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    return entries;
+  }
+
+  async function readZipText(file, entry) {
+    const lh = new DataView(await file.slice(entry.localOffset, entry.localOffset + 30).arrayBuffer());
+    if (lh.getUint32(0, true) !== 0x04034b50) throw new Error('ZIP dañado.');
+    const start = entry.localOffset + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+    const blob = file.slice(start, start + entry.compSize);
+    if (entry.method === 0) return blob.text();
+    if (entry.method !== 8) throw new Error('Compresión ZIP no soportada.');
+    if (typeof DecompressionStream === 'undefined') throw new Error('Tu navegador no puede descomprimir. Descomprime el .zip y sube conversations.json.');
+    return new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  }
+
+  async function loadFiles(files) {
+    const out = { conversations: null, users: null, projects: null };
+    const base = (n) => n.split('/').pop().toLowerCase();
+    for (const f of files) {
+      if (/\.zip$/i.test(f.name) || f.type.includes('zip')) {
+        let entries;
+        try { entries = await readZipEntries(f); }
+        catch (e) {
+          if (e.message === 'ZIP64') throw new Error('El .zip es muy grande para leerlo directo. Descomprímelo y sube el archivo conversations.json.');
+          throw e;
+        }
+        for (const key of Object.keys(out)) {
+          const ent = entries.find(e => base(e.name) === key + '.json');
+          if (ent) { status(`Leyendo ${key}.json…`); out[key] = JSON.parse(await readZipText(f, ent)); }
+        }
+      } else if (/\.json$/i.test(f.name)) {
+        const key = base(f.name).replace('.json', '');
+        const data = JSON.parse(await f.text());
+        if (key in out) out[key] = data;
+        else if (Array.isArray(data) && data[0] && 'chat_messages' in data[0]) out.conversations = data;
+      }
+    }
+    if (!out.conversations) throw new Error('No encontré conversations.json en lo que subiste.');
+    return out;
+  }
+
+  /* ================= Análisis ================= */
+  const STOP = new Set(('de la el en y a los las del un una para con por que se su al lo como mas más o es mi me tu te sobre sin entre este esta esto estos estas ese esa eso cual qué que cómo como hacer ayuda ayudame ayúdame quiero necesito crear nuevo nueva nuevos sus le les ya no si sí muy pero desde hasta cuando donde dónde fue son ser hay tiene tengo puede podemos usar uso vs via vía ' +
+    'the a an and or of to in on for with from by at is are be as it this that my your how what why when vs into about using use new help create make get not can do does chat conversation untitled').split(/\s+/));
+
+  function msgText(m) {
+    if (typeof m.text === 'string' && m.text.trim()) return m.text;
+    if (Array.isArray(m.content)) return m.content.filter(c => c && c.type === 'text' && typeof c.text === 'string').map(c => c.text).join('\n');
+    return '';
+  }
+  const wordCount = (t) => { const w = t.trim().match(/\S+/g); return w ? w.length : 0; };
+  const countRe = (t, re) => (t.match(re) || []).length;
+
+  function availableYears(convs) {
+    const ys = new Set();
+    for (const c of convs) for (const m of c.chat_messages || []) {
+      const d = new Date(m.created_at || c.created_at); if (!isNaN(d)) ys.add(d.getFullYear());
+    }
+    return [...ys].sort((a, b) => b - a);
+  }
+
+  function analyze(data, year) {
+    const convs = data.conversations;
+    const s = {
+      year, convs: 0, human: 0, assistant: 0, wordsYou: 0, wordsClaude: 0,
+      months: Array(12).fill(0), hours: Array(24).fill(0), weekdays: Array(7).fill(0),
+      days: new Map(), topics: new Map(), tools: new Map(),
+      attachments: 0, codeBlocks: 0, thanks: 0, please: 0, longest: null, first: null, last: null, chars: 0,
+    };
+    for (const c of convs) {
+      const msgs = (c.chat_messages || []).filter(m => {
+        const d = new Date(m.created_at || c.created_at); return !isNaN(d) && d.getFullYear() === year;
+      });
+      if (!msgs.length) continue;
+      s.convs++;
+      const cStart = new Date(msgs[0].created_at || c.created_at);
+      if (!s.first || cStart < s.first.date) s.first = { date: cStart, name: c.name };
+      if (!s.last || cStart > s.last.date) s.last = { date: cStart, name: c.name };
+      if (!s.longest || msgs.length > s.longest.count) s.longest = { count: msgs.length, name: c.name, date: cStart };
+
+      const tokens = new Set(String(c.name || '').toLowerCase().normalize('NFC').match(/[\p{L}\p{N}][\p{L}\p{N}+#.-]*/gu) || []);
+      for (let t of tokens) {
+        t = t.replace(/[.-]+$/, '');
+        if (t.length < 3 || STOP.has(t) || /^\d+$/.test(t)) continue;
+        s.topics.set(t, (s.topics.get(t) || 0) + 1);
+      }
+
+      for (const m of msgs) {
+        const d = new Date(m.created_at || c.created_at);
+        const text = msgText(m);
+        const words = wordCount(text);
+        if (m.sender === 'human') {
+          s.human++; s.wordsYou += words; s.chars += text.length;
+          s.months[d.getMonth()]++; s.hours[d.getHours()]++; s.weekdays[d.getDay()]++;
+          const k = dayKey(d); s.days.set(k, (s.days.get(k) || 0) + 1);
+          s.thanks += countRe(text, /\b(gracias|thanks|thank you|thx|grax)\b/giu);
+          s.please += countRe(text, /\b(por favor|porfa|porfavor|please|pls)\b/giu);
+          s.attachments += (m.attachments || []).length + (m.files || []).length;
+        } else {
+          s.assistant++; s.wordsClaude += words;
+          s.codeBlocks += Math.floor(countRe(text, /```/g) / 2);
+          if (Array.isArray(m.content)) for (const part of m.content) {
+            if (part && part.type === 'tool_use' && part.name) s.tools.set(part.name, (s.tools.get(part.name) || 0) + 1);
+          }
+        }
+      }
+    }
+
+    // Racha más larga de días consecutivos
+    const keys = [...s.days.keys()].sort();
+    let best = 0, cur = 0, prev = null, bestEnd = null;
+    for (const k of keys) {
+      const d = new Date(k + 'T12:00:00');
+      cur = prev && Math.round((d - prev) / 864e5) === 1 ? cur + 1 : 1;
+      if (cur > best) { best = cur; bestEnd = d; }
+      prev = d;
+    }
+    s.streak = best;
+    s.streakEnd = bestEnd;
+    s.activeDays = keys.length;
+    const busiest = [...s.days.entries()].sort((a, b) => b[1] - a[1])[0];
+    s.busiest = busiest ? { date: new Date(busiest[0] + 'T12:00:00'), count: busiest[1] } : null;
+    s.topMonth = s.months.indexOf(Math.max(...s.months));
+    s.topHour = s.hours.indexOf(Math.max(...s.hours));
+    s.topWeekday = s.weekdays.indexOf(Math.max(...s.weekdays));
+    s.topTopics = [...s.topics.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    s.topTools = [...s.tools.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    s.projects = Array.isArray(data.projects) ? data.projects.length : null;
+    const u = Array.isArray(data.users) ? data.users[0] : data.users;
+    s.firstName = u && (u.full_name || u.name) ? String(u.full_name || u.name).split(' ')[0] : '';
+    s.archetype = archetype(s);
+    return s;
+  }
+
+  function archetype(s) {
+    const h = s.hours, sum = (a, b) => { let t = 0; for (let i = a; i !== b; i = (i + 1) % 24) t += h[i]; return t; };
+    const total = h.reduce((a, b) => a + b, 0) || 1;
+    const night = sum(22, 4) / total, morning = sum(5, 10) / total, work = sum(9, 18) / total;
+    const weekend = (s.weekdays[0] + s.weekdays[6]) / (s.weekdays.reduce((a, b) => a + b, 0) || 1);
+    if (night > .3) return { name: 'Búho nocturno', desc: 'Tus mejores ideas llegan cuando todos duermen.' };
+    if (morning > .35) return { name: 'Madrugador', desc: 'Arrancas el día pensando en voz alta con Claude.' };
+    if (weekend > .4) return { name: 'Creador de fin de semana', desc: 'Sábados y domingos son tu laboratorio.' };
+    if (work > .7) return { name: 'Copiloto de oficina', desc: 'Claude es parte de tu jornada de trabajo.' };
+    return { name: 'Todoterreno', desc: 'Cualquier hora es buena para una buena conversación.' };
+  }
+
+  /* ================= Historias ================= */
+  const PALETTE = [
+    ['#e0825a', '#1c1714'], ['#2f4a3a', '#f4ecdf'], ['#f2b880', '#1c1714'], ['#3b3a6b', '#f4ecdf'],
+    ['#c2553a', '#fff5ea'], ['#1f3f4f', '#f4ecdf'], ['#e8d6b8', '#1c1714'], ['#5b2a3a', '#fbeee6'],
+    ['#6e8b5e', '#10140e'], ['#2a2420', '#f4ecdf'], ['#e0825a', '#1c1714'],
+  ];
+  let state = { data: null, years: [], stats: null, idx: 0, slides: [] };
+
+  function bars(values, labels, cls = '') {
+    const max = Math.max(...values, 1), peak = values.indexOf(max);
+    return `<div class="bars ${cls}" aria-hidden="true">${values.map((v, i) =>
+      `<div><b class="${i === peak ? 'peak' : ''}" style="height:${Math.max(2, v / max * 100)}%"></b><small>${labels[i]}</small></div>`).join('')}</div>`;
+  }
+  const hourLabel = (h) => `${((h + 11) % 12) + 1} ${h < 12 ? 'a. m.' : 'p. m.'}`;
+  const TOOL_NAMES = { web_search: 'Búsqueda web', web_fetch: 'Leer páginas web', artifacts: 'Artifacts', repl: 'Análisis (código)', google_drive_search: 'Google Drive', create_file: 'Crear archivos', str_replace: 'Editar archivos', view: 'Ver archivos', bash_tool: 'Terminal', conversation_search: 'Buscar en chats', recent_chats: 'Chats recientes', memory_user_edits: 'Memoria' };
+
+  function buildSlides(s) {
+    const hi = s.firstName ? `${esc(s.firstName)}, este` : 'Este';
+    const pages = Math.round(s.wordsYou / 275);
+    const ratio = s.wordsYou ? (s.wordsClaude / s.wordsYou) : 0;
+    const out = [];
+
+    out.push(`<p class="kicker">Tu ${s.year} con Claude</p>
+      <h2 class="title">${hi} fue tu año pensando en voz alta.</h2>
+      <p class="sub">Toca la derecha para avanzar, la izquierda para volver. También funcionan las flechas del teclado.</p>
+      ${state.years.length > 1 ? `<div class="year-pick" role="group" aria-label="Cambiar año">${state.years.map(y =>
+        `<button type="button" data-year="${y}" aria-pressed="${y === s.year}">${y}</button>`).join('')}</div>` : ''}`);
+
+    out.push(`<p class="kicker">Conversaciones</p><p class="big">${fmt(s.convs)}</p>
+      <p class="sub">conversaciones, con <b>${fmt(s.human)}</b> mensajes tuyos y <b>${fmt(s.assistant)}</b> respuestas de Claude.</p>
+      ${s.projects ? `<p class="note">Además, tienes ${fmt(s.projects)} proyecto${s.projects === 1 ? '' : 's'} creado${s.projects === 1 ? '' : 's'}.</p>` : ''}`);
+
+    out.push(`<p class="kicker">Palabras</p><p class="big">${fmt(s.wordsYou)}</p>
+      <p class="sub">palabras escritas por ti. Eso son unas <b>${fmt(pages)}</b> páginas de libro.</p>
+      <p class="note">Claude te respondió con ${fmt(s.wordsClaude)} palabras${ratio ? ` (≈${ratio.toFixed(1)}× lo que escribiste)` : ''}.</p>`);
+
+    out.push(`<p class="kicker">Tu mes</p><h2 class="title">${MONTHS_LONG[s.topMonth][0].toUpperCase() + MONTHS_LONG[s.topMonth].slice(1)}</h2>
+      <p class="sub">fue el mes en que más hablaste con Claude: ${fmt(s.months[s.topMonth])} mensajes.</p>
+      ${bars(s.months, MONTHS)}`);
+
+    out.push(`<p class="kicker">Tu reloj</p><h2 class="title">${esc(s.archetype.name)}</h2>
+      <p class="sub">${esc(s.archetype.desc)} Tu hora pico: <b>${hourLabel(s.topHour)}</b>; tu día favorito: <b>${DAYS[s.topWeekday]}</b>.</p>
+      ${bars(s.hours, s.hours.map((_, h) => h % 3 === 0 ? h : ''), 'hours')}`);
+
+    out.push(`<p class="kicker">Constancia</p><p class="big">${fmt(s.streak)}</p>
+      <p class="sub">día${s.streak === 1 ? '' : 's'} seguidos fue tu mejor racha${s.streakEnd && s.streak > 1 ? `, hasta el ${longDate(s.streakEnd)}` : ''}.</p>
+      <p class="note">Hablaste con Claude ${fmt(s.activeDays)} días distintos.${s.busiest ? ` Tu día más intenso: ${longDate(s.busiest.date)}, con ${fmt(s.busiest.count)} mensajes.` : ''}</p>`);
+
+    if (s.topTopics.length) out.push(`<p class="kicker">Lo que más te ocupó</p><h2 class="title">Tus temas</h2>
+      <p class="sub">Las palabras que más se repiten en los títulos de tus conversaciones.</p>
+      <div class="chips">${s.topTopics.map(([t, n], i) => `<span style="font-size:${Math.max(15, 30 - i * 1.6)}px">${esc(t)} <small style="opacity:.6">${n}</small></span>`).join('')}</div>`);
+
+    if (s.longest) out.push(`<p class="kicker">La conversación más larga</p><h2 class="title">“${esc(s.longest.name || 'Sin título')}”</h2>
+      <p class="sub"><b>${fmt(s.longest.count)}</b> mensajes, empezó el ${longDate(s.longest.date)}.</p>`);
+
+    out.push(`<p class="kicker">Más allá del chat</p><h2 class="title">Manos a la obra</h2>
+      <div class="grid2">
+        <div><div class="n">${fmt(s.codeBlocks)}</div><div class="l">bloques de código</div></div>
+        <div><div class="n">${fmt(s.attachments)}</div><div class="l">archivos que compartiste</div></div>
+      </div>
+      ${s.topTools.length ? `<ul class="list">${s.topTools.map(([n, c]) => `<li><span>${esc(TOOL_NAMES[n] || n)}</span><span>${fmt(c)}</span></li>`).join('')}</ul>` : ''}`);
+
+    out.push(`<p class="kicker">Modales</p><p class="big">${fmt(s.thanks)}</p>
+      <p class="sub">veces le dijiste “gracias” a Claude${s.please ? `, y ${fmt(s.please)} veces “por favor”` : ''}.</p>
+      <p class="note">${s.thanks + s.please > 20 ? 'La cortesía nunca sobra.' : 'Directo al grano. Respetable.'}</p>`);
+
+    out.push(`<p class="kicker">Tu ${s.year} en una imagen</p><h2 class="title">Eso fue tu año.</h2>
+      <div class="grid2">
+        <div><div class="n">${fmt(s.convs)}</div><div class="l">conversaciones</div></div>
+        <div><div class="n">${fmt(s.wordsYou)}</div><div class="l">palabras tuyas</div></div>
+        <div><div class="n">${fmt(s.streak)}</div><div class="l">días de racha</div></div>
+        <div><div class="n">${esc(MONTHS_LONG[s.topMonth])}</div><div class="l">mes favorito</div></div>
+      </div>
+      <div class="actions">
+        <button class="btn" type="button" id="dlBtn">Descargar imagen</button>
+        <button class="btn ghost" type="button" id="restartBtn">Ver de nuevo</button>
+      </div>
+      <p class="note">La imagen se genera en tu navegador. Revísala antes de compartirla: incluye tus temas principales.</p>`);
+    return out;
+  }
+
+  function render() {
+    const s = state.stats;
+    const html = buildSlides(s);
+    state.slides = html;
+    $('#slides').innerHTML = html.map((h, i) => {
+      const [bg, fg] = PALETTE[i % PALETTE.length];
+      return `<article class="slide" style="background:${bg};color:${fg}" aria-hidden="true"><div class="inner">${h}</div></article>`;
+    }).join('');
+    $('#progress').innerHTML = html.map(() => '<span><i></i></span>').join('');
+    go(0);
+  }
+
+  function go(i) {
+    const n = state.slides.length;
+    state.idx = Math.max(0, Math.min(n - 1, i));
+    document.querySelectorAll('.slide').forEach((el, k) => {
+      const on = k === state.idx;
+      el.classList.toggle('active', on);
+      el.setAttribute('aria-hidden', on ? 'false' : 'true');
+      el.inert = !on;
+    });
+    document.querySelectorAll('.progress span').forEach((el, k) => {
+      el.className = k < state.idx ? 'done' : k === state.idx ? 'now' : '';
+    });
+    document.body.style.background = document.querySelectorAll('.slide')[state.idx].style.background;
+  }
+
+  /* ================= Imagen para compartir ================= */
+  function downloadImage() {
+    const s = state.stats, W = 1080, H = 1350, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const font = (w, px) => `${w} ${px}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+    g.fillStyle = '#1c1714'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#e0825a'; g.fillRect(0, 0, W, 300);
+    g.fillStyle = '#1c1714'; g.font = font(600, 30); g.fillText('MI AÑO CON CLAUDE', 72, 110);
+    g.font = font(800, 150); g.fillText(String(s.year), 66, 250);
+    const items = [
+      [fmt(s.convs), 'conversaciones'], [fmt(s.wordsYou), 'palabras tuyas'],
+      [fmt(s.streak) + ' días', 'mejor racha'], [MONTHS_LONG[s.topMonth], 'mes favorito'],
+      [hourLabel(s.topHour), 'hora pico'], [s.archetype.name, 'tu perfil'],
+    ];
+    items.forEach(([v, l], i) => {
+      const x = 72 + (i % 2) * 480, y = 400 + Math.floor(i / 2) * 190;
+      g.fillStyle = '#f4ecdf'; g.font = font(800, v.length > 12 ? 46 : 64); g.fillText(v, x, y);
+      g.fillStyle = '#b8a999'; g.font = font(500, 28); g.fillText(l, x, y + 48);
+    });
+    if (s.topTopics.length) {
+      g.fillStyle = '#f2b880'; g.font = font(600, 26); g.fillText('TEMAS', 72, 1000);
+      let x = 72, y = 1060; g.font = font(600, 32);
+      for (const [t] of s.topTopics.slice(0, 6)) {
+        const w = g.measureText(t).width + 44;
+        if (x + w > W - 72) { x = 72; y += 70; }
+        if (y > 1200) break;
+        g.fillStyle = 'rgba(244,236,223,.1)'; roundRect(g, x, y - 40, w, 56, 28); g.fill();
+        g.fillStyle = '#f4ecdf'; g.fillText(t, x + 22, y);
+        x += w + 12;
+      }
+    }
+    g.fillStyle = '#6f6258'; g.font = font(500, 22); g.fillText('Hecho en mi navegador con mi exportación de datos', 72, H - 60);
+    c.toBlob(b => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = `mi-${s.year}-con-claude.png`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }, 'image/png');
+  }
+  function roundRect(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+
+  /* ================= Eventos ================= */
+  async function handle(files) {
+    if (!files || !files.length) return;
+    try {
+      status('Leyendo tu exportación…');
+      const data = await loadFiles([...files]);
+      const years = availableYears(data.conversations);
+      if (!years.length) throw new Error('No encontré mensajes con fecha en tu exportación.');
+      state.data = data; state.years = years;
+      start(years.includes(new Date().getFullYear()) ? new Date().getFullYear() : years[0]);
+      status('');
+    } catch (e) {
+      console.error(e);
+      status(e instanceof SyntaxError ? 'El archivo JSON no se pudo leer (¿está completo?).' : e.message, true);
+    }
+  }
+  function start(year) {
+    state.stats = analyze(state.data, year);
+    $('#intro').hidden = true;
+    $('#stories').classList.add('on');
+    render();
+  }
+  function exit() {
+    $('#stories').classList.remove('on');
+    $('#intro').hidden = false;
+    document.body.style.background = '';
+  }
+
+  $('#file').addEventListener('change', e => handle(e.target.files));
+  const drop = $('#drop');
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => handle(e.dataTransfer.files));
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+
+  $('.tap.prev').addEventListener('click', () => go(state.idx - 1));
+  $('.tap.next').addEventListener('click', () => go(state.idx + 1));
+  $('#closeBtn').addEventListener('click', exit);
+  $('#slides').addEventListener('click', e => {
+    const y = e.target.closest('[data-year]');
+    if (y) return start(Number(y.dataset.year));
+    if (e.target.closest('#dlBtn')) return downloadImage();
+    if (e.target.closest('#restartBtn')) return go(0);
+  });
+  document.addEventListener('keydown', e => {
+    if (!$('#stories').classList.contains('on')) return;
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(state.idx + 1); }
+    else if (e.key === 'ArrowLeft') go(state.idx - 1);
+    else if (e.key === 'Escape') exit();
+  });
+})();
+</script>
+</body>
+</html>
